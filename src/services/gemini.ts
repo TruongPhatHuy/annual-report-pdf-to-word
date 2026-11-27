@@ -507,12 +507,59 @@ export async function processChunksPool(
 
         (async () => {
           try {
-            // Extract pages into PDF base64 if not already prepared
-            let base64 = chunk.pdfBase64;
+            // Build the chunk PDF. The base64 is kept in a local variable only:
+            // storing it on the chunk would copy megabytes into React state and IndexedDB.
+            chunk.pdfBase64 = undefined;
+            const extracted = await extractPagesAsPdfBase64(sourceDoc, chunk.startPage, chunk.endPage);
+            const sizeMb = (extracted.byteLength / (1024 * 1024)).toFixed(1);
+
+            // Chunk too big to send: split it in two and process the halves.
+            // No API request is made here, so the daily request counter is not increased.
+            if (extracted.subRanges && extracted.subRanges.length > 0) {
+              const mid = Math.floor((chunk.startPage + chunk.endPage) / 2);
+              chunk.status = 'split';
+              chunk.markdown = '';
+              chunk.error = `Đoạn p.${chunk.startPage}–${chunk.endPage} nặng ${sizeMb} MB nên đã tự chia nhỏ để gửi`;
+              onChunkUpdate({ ...chunk });
+
+              const sizePart1: PdfChunk = {
+                id: `chunk-${chunk.startPage}-${mid}-part1`,
+                startPage: chunk.startPage,
+                endPage: mid,
+                status: 'pending',
+                markdown: '',
+                attempts: 0,
+              };
+              const sizePart2: PdfChunk = {
+                id: `chunk-${mid + 1}-${chunk.endPage}-part2`,
+                startPage: mid + 1,
+                endPage: chunk.endPage,
+                status: 'pending',
+                markdown: '',
+                attempts: 0,
+              };
+
+              results.delete(chunk.id);
+              results.set(sizePart1.id, sizePart1);
+              results.set(sizePart2.id, sizePart2);
+              onChunksAdded?.([sizePart1, sizePart2]);
+              queue.unshift(sizePart2);
+              queue.unshift(sizePart1);
+              return; // finally{} below frees the slot and starts the next chunk
+            }
+
+            // A single page that is still too large cannot be split further
+            if (extracted.oversizedSinglePage) {
+              throw new Error(
+                `Trang ${chunk.startPage} quá lớn (${sizeMb} MB) để gửi. Hãy nén PDF hoặc giảm độ phân giải ảnh rồi thử lại.`
+              );
+            }
+
+            const base64 = extracted.base64;
             if (!base64) {
-              const extracted = await extractPagesAsPdfBase64(sourceDoc, chunk.startPage, chunk.endPage);
-              base64 = extracted.base64;
-              chunk.pdfBase64 = base64;
+              throw new Error(
+                `Không tạo được dữ liệu cho p.${chunk.startPage}–${chunk.endPage}: dữ liệu PDF rỗng.`
+              );
             }
 
             const res = await callExtractWithRetry(

@@ -69,14 +69,20 @@ export function generateChunkRanges(totalPages: number, chunkSize: number): Chun
 
 /**
  * Extracts specified pages [startPage..endPage] from source PDF into a new PDF base64.
- * If the resulting chunk exceeds maxBytes (~15MB), it breaks down into smaller subchunks.
+ *
+ * - If a multi-page chunk exceeds maxBytes (default 12 MB, base64 adds ~33% and the
+ *   request limit is ~20 MB), it returns EMPTY base64 plus `subRanges`: the caller MUST
+ *   split the chunk and process the halves instead of sending it.
+ * - If a SINGLE page exceeds hardMaxBytes (default 14 MB) it returns EMPTY base64 with
+ *   `oversizedSinglePage: true`: the caller must report a clear error.
  */
 export async function extractPagesAsPdfBase64(
   sourceDoc: PDFDocument,
   startPage: number,
   endPage: number,
-  maxBytes = 14 * 1024 * 1024
-): Promise<{ base64: string; byteLength: number; subRanges?: ChunkRange[] }> {
+  maxBytes = 12 * 1024 * 1024,
+  hardMaxBytes = 14 * 1024 * 1024
+): Promise<{ base64: string; byteLength: number; subRanges?: ChunkRange[]; oversizedSinglePage?: boolean }> {
   const pageCount = endPage - startPage + 1;
   const newDoc = await PDFDocument.create();
 
@@ -117,8 +123,26 @@ export async function extractPagesAsPdfBase64(
     };
   }
 
+  // A single page that is still too large cannot be split further
+  if (pageCount === 1 && pdfBytes.byteLength > hardMaxBytes) {
+    return {
+      base64: '',
+      byteLength: pdfBytes.byteLength,
+      oversizedSinglePage: true,
+    };
+  }
+
+  if (pdfBytes.byteLength === 0) {
+    throw new Error(`Không tạo được dữ liệu PDF cho trang ${startPage}–${endPage} (dữ liệu rỗng).`);
+  }
+
+  const base64 = uint8ArrayToBase64(pdfBytes);
+  if (!base64) {
+    throw new Error(`Không mã hóa được dữ liệu PDF cho trang ${startPage}–${endPage}.`);
+  }
+
   return {
-    base64: uint8ArrayToBase64(pdfBytes),
+    base64,
     byteLength: pdfBytes.byteLength,
   };
 }

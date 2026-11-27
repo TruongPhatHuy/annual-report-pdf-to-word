@@ -156,7 +156,7 @@ export const ExtractionProgress: React.FC<ExtractionProgressProps> = ({
           { icon: <Clock className="w-3.5 h-3.5" />, label: 'Thời gian', value: formatTime(elapsedSeconds), mono: true },
           { icon: <CalendarClock className="w-3.5 h-3.5" />, label: 'Req hôm nay', value: `${requestsUsedToday}${dailyQuotaLimit ? `/${dailyQuotaLimit}` : ''}`, mono: true },
           { icon: <Coins className="w-3.5 h-3.5" />, label: 'Chi phí ~', value: `$${estimatedCost.toFixed(4)}`, mono: true },
-          { icon: <Layers className="w-3.5 h-3.5" />, label: 'Trạng thái', value: `${doneChunks}✓ ${runningChunks}▶ ${failedChunks}✗`, mono: false },
+          { icon: <Layers className="w-3.5 h-3.5" />, label: 'Trạng thái', value: `${doneChunks} xong · ${runningChunks} chạy · ${failedChunks} lỗi`, mono: false },
         ].map((m, i) => (
           <div key={i} className="bg-zinc-800/60 border border-zinc-800 rounded-md p-2.5 flex items-center gap-2.5">
             <div className="text-zinc-500 shrink-0">{m.icon}</div>
