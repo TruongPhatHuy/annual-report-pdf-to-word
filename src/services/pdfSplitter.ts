@@ -10,14 +10,15 @@ export interface ChunkRange {
  * Convert Uint8Array to base64 string safely without stack size issues
  */
 export function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = '';
   const len = bytes.byteLength;
+  if (len === 0) return '';
+  const chunks: string[] = [];
   const chunkSize = 8192;
   for (let i = 0; i < len; i += chunkSize) {
     const chunk = bytes.subarray(i, Math.min(i + chunkSize, len));
-    binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
+    chunks.push(String.fromCharCode.apply(null, chunk as unknown as number[]));
   }
-  return btoa(binary);
+  return btoa(chunks.join(''));
 }
 
 /**
@@ -83,6 +84,11 @@ export async function extractPagesAsPdfBase64(
   maxBytes = 12 * 1024 * 1024,
   hardMaxBytes = 14 * 1024 * 1024
 ): Promise<{ base64: string; byteLength: number; subRanges?: ChunkRange[]; oversizedSinglePage?: boolean }> {
+  const totalPages = sourceDoc.getPageCount();
+  if (startPage < 1 || endPage < startPage || endPage > totalPages) {
+    throw new Error(`Khoảng trang không hợp lệ (${startPage}–${endPage} trên ${totalPages} trang).`);
+  }
+
   const pageCount = endPage - startPage + 1;
   const newDoc = await PDFDocument.create();
 

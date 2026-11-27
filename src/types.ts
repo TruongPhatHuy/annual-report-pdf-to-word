@@ -86,6 +86,12 @@ export const AVAILABLE_MODELS: AvailableModel[] = [
     description: 'Xử lý nhanh, chi phí thấp, tối ưu cho tài liệu và báo cáo dài 100-300+ trang.',
   },
   {
+    id: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
+    badge: 'Thế hệ 4 / Tốc độ & Cấu trúc',
+    description: 'Mô hình Gemini 4 hiệu suất cao, tối ưu trích xuất tài liệu dài, bảng biểu và quy trình nhiều bước.',
+  },
+  {
     id: 'gemini-4-argon',
     name: 'Gemini 4 Argon (Pro)',
     badge: 'Pro / Tư duy & Biểu đồ phức tạp',

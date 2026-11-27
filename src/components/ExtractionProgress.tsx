@@ -30,21 +30,28 @@ export const ExtractionProgress: React.FC<ExtractionProgressProps> = ({
   model, dailyQuotaBanner, queuePausedCountdown, queuePausedReason,
   requestsUsedToday, dailyQuotaLimit,
 }) => {
-  const totalChunks = chunks.length;
-  const doneChunks = chunks.filter((c) => c.status === 'done').length;
-  const failedChunks = chunks.filter((c) => c.status === 'failed').length;
-  const runningChunks = chunks.filter((c) => c.status === 'running').length;
-  const waitingRateLimitChunks = chunks.filter((c) => c.status === 'waiting-for-rate-limit').length;
-  const pausedChunks = chunks.filter((c) => c.status === 'paused').length;
+  const activeChunks = chunks.filter((c) => c.status !== 'split');
+  const totalChunks = activeChunks.length;
+  const doneChunks = activeChunks.filter((c) => c.status === 'done').length;
+  const failedChunks = activeChunks.filter((c) => c.status === 'failed').length;
+  const runningChunks = activeChunks.filter((c) => c.status === 'running').length;
+  const waitingRateLimitChunks = activeChunks.filter((c) => c.status === 'waiting-for-rate-limit').length;
+  const pausedChunks = activeChunks.filter((c) => c.status === 'paused').length;
   const percentage = totalChunks > 0 ? Math.round((doneChunks / totalChunks) * 100) : 0;
-  const hasRemainingChunks = chunks.some((c) => c.status !== 'done');
+  const hasRemainingChunks = activeChunks.some((c) => c.status !== 'done');
 
   let totalInputTokens = 0, totalOutputTokens = 0;
   chunks.forEach((c) => {
     if (c.tokens) { totalInputTokens += c.tokens.promptTokens || 0; totalOutputTokens += c.tokens.candidatesTokens || 0; }
   });
-  const isPro = model.includes('pro') || model.includes('argon');
-  const estimatedCost = totalInputTokens * (isPro ? 1.25 : 0.15) / 1_000_000 + totalOutputTokens * (isPro ? 5.0 : 0.6) / 1_000_000;
+  // Per-1M token pricing estimates (USD)
+  const isArgonOrPro = model.includes('pro') || model.includes('argon');
+  const isHydrogen = model.includes('hydrogen');
+  const inputPricePerMillion = isArgonOrPro ? 2.0 : isHydrogen ? 1.5 : 0.15;
+  const outputPricePerMillion = isArgonOrPro ? 10.0 : isHydrogen ? 7.5 : 0.6;
+  const estimatedCost =
+    (totalInputTokens * inputPricePerMillion) / 1_000_000 +
+    (totalOutputTokens * outputPricePerMillion) / 1_000_000;
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60), s = secs % 60;

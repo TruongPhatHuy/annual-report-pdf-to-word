@@ -386,7 +386,7 @@ export const UploadSettings: React.FC<UploadSettingsProps> = ({
                 <div>
                   <span className="text-xs font-medium text-zinc-300">Ghi số trang vào file Word</span>
                   <p className="text-[11px] text-zinc-500">
-                    Chèn dòng <code className="text-zinc-400">— [Trang N] —</code>
+                    Chèn tiêu đề <code className="text-zinc-400">Trang PDF N</code>
                   </p>
                 </div>
                 <input

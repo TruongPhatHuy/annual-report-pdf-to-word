@@ -171,6 +171,8 @@ export default function App() {
   const [isBuildingDocx, setIsBuildingDocx] = useState<boolean>(false);
   // True when the review screen was opened from the progress screen (partial results)
   const [isPartialReview, setIsPartialReview] = useState<boolean>(false);
+  // Target page requested from ValidationModal to jump to in ReviewWorkspace
+  const [requestedReviewPage, setRequestedReviewPage] = useState<{ page: number; nonce: number } | null>(null);
   // Live countdown (seconds) until the estimated daily quota reset
   const [quotaResetSeconds, setQuotaResetSeconds] = useState<number>(0);
 
@@ -193,7 +195,8 @@ export default function App() {
         totalPages: meta.totalPages,
         savedAt: new Date().toLocaleString(),
         model: meta.model,
-        chunks: chunksRef.current,
+        // Never persist pdfBase64 in IndexedDB
+        chunks: chunksRef.current.map(({ pdfBase64: _drop, ...rest }) => rest),
       });
     } catch (err) {
       console.warn('Không thể lưu phiên làm việc:', err);
@@ -339,10 +342,14 @@ export default function App() {
   const handleRestoreSession = () => {
     if (!savedSessionFound || !pageCount || !selectedFile) return;
 
-    const restoredChunks: PdfChunk[] = savedSessionFound.chunks.map((c) => ({
-      ...c,
-      status: c.status === 'running' || c.status === 'waiting-for-rate-limit' ? 'pending' : c.status,
-    }));
+    const restoredChunks: PdfChunk[] = savedSessionFound.chunks.map((c) => {
+      const copy: PdfChunk = {
+        ...c,
+        status: c.status === 'running' || c.status === 'waiting-for-rate-limit' ? 'pending' : c.status,
+      };
+      delete copy.pdfBase64;
+      return copy;
+    });
 
     sessionMetaRef.current = {
       fileName: selectedFile.name,
@@ -615,7 +622,7 @@ export default function App() {
       return;
     }
 
-    const partialMarkdown = mergeAllChunks(completed);
+    const partialMarkdown = applyEditedPages(mergeAllChunks(completed));
     setIsBuildingDocx(true);
     try {
       const partialName = selectedFile.name.replace(/\.pdf$/i, '') + '_PhanDaXong.docx';
@@ -639,7 +646,7 @@ export default function App() {
       return;
     }
 
-    const partialMarkdown = mergeAllChunks(completed);
+    const partialMarkdown = applyEditedPages(mergeAllChunks(completed));
     const blob = new Blob([partialMarkdown], { type: 'text/markdown;charset=utf-8' });
     const targetName = selectedFile.name.replace(/\.pdf$/i, '') + '_PhanDaXong.md';
     saveAs(blob, targetName);
@@ -952,6 +959,7 @@ export default function App() {
             validationReport={validationReport}
             onReset={handleResetWithConfirm}
             isBuildingDocx={isBuildingDocx}
+            requestedPage={requestedReviewPage}
           />
         )}
       </main>
@@ -962,6 +970,9 @@ export default function App() {
         onClose={() => setIsValidationModalOpen(false)}
         report={validationReport}
         onDownloadReportJson={handleDownloadReportJson}
+        onJumpToPage={(pageNum) =>
+          setRequestedReviewPage((prev) => ({ page: pageNum, nonce: (prev?.nonce ?? 0) + 1 }))
+        }
       />
 
       {/* API Key Modal */}

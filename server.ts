@@ -20,8 +20,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/gemini/status', (_req, res) => {
-  const hasEnvKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
-  res.json({ hasEnvKey });
+  // Personal API key is required on the client; server env key is intentionally not exposed
+  res.json({ hasEnvKey: false });
 });
 
 // Extraction endpoint
@@ -29,16 +29,37 @@ app.post('/api/gemini/extract', async (req, res) => {
   try {
     const { pdfBase64, startPage, endPage, model = 'gemini-3.8-flash', systemInstruction, customApiKey } = req.body;
 
-    const apiKey = (customApiKey && String(customApiKey).trim()) || process.env.GEMINI_API_KEY;
+    const apiKey = customApiKey && String(customApiKey).trim();
     if (!apiKey) {
       return res.status(401).json({
-        error: 'Chưa có Gemini API Key. Vui lòng nhập API Key hoặc cấu hình trong môi trường hệ thống.',
+        error: 'Chưa có Gemini API Key cá nhân. Vui lòng nhập API Key trong giao diện ứng dụng.',
         code: 'MISSING_API_KEY',
       });
     }
 
-    if (!pdfBase64) {
+    if (typeof pdfBase64 !== 'string' || pdfBase64.trim().length === 0) {
       return res.status(400).json({ error: 'Thiếu dữ liệu PDF base64.', code: 'MISSING_PDF' });
+    }
+
+    // Strip optional data URI prefix and any whitespace/newlines before sending to Gemini
+    const normalizedBase64 = pdfBase64
+      .replace(/^data:application\/pdf;base64,/i, '')
+      .replace(/\s+/g, '');
+
+    if (!normalizedBase64 || normalizedBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(normalizedBase64)) {
+      return res.status(400).json({
+        error: 'Dữ liệu PDF base64 không hợp lệ hoặc bị hỏng.',
+        code: 'INVALID_BASE64',
+      });
+    }
+
+    // Gemini inlineData total request limit is ~20 MB (leave headroom for prompt/JSON)
+    const maxBase64Bytes = 19.5 * 1024 * 1024;
+    if (normalizedBase64.length > maxBase64Bytes) {
+      return res.status(413).json({
+        error: `Dữ liệu PDF base64 quá lớn (${(normalizedBase64.length / (1024 * 1024)).toFixed(1)} MB) vượt quá giới hạn gửi trực tiếp của Gemini API (~20 MB).`,
+        code: 'PAYLOAD_TOO_LARGE',
+      });
     }
 
     const ai = new GoogleGenAI({
@@ -52,23 +73,27 @@ app.post('/api/gemini/extract', async (req, res) => {
 
     const userPrompt = `Đây là các trang ${startPage}–${endPage} của tài liệu gốc. Dùng đúng số trang gốc này trong marker \`<!-- page: N -->\`. Trích xuất theo quy tắc.`;
 
+    // Gemini 4 models ignore/deprecate custom sampling settings such as temperature
+    const isGemini4 = typeof model === 'string' && model.startsWith('gemini-4-');
+    const config: Record<string, unknown> = { systemInstruction };
+    if (!isGemini4) {
+      config.temperature = 0;
+    }
+
     const response = await ai.models.generateContent({
       model,
       contents: [
         {
           inlineData: {
             mimeType: 'application/pdf',
-            data: pdfBase64,
+            data: normalizedBase64,
           },
         },
         {
           text: userPrompt,
         },
       ],
-      config: {
-        systemInstruction,
-        temperature: 0,
-      },
+      config,
     });
 
     const text = response.text || '';

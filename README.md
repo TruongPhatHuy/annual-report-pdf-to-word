@@ -10,25 +10,25 @@ An AI-powered web application that converts complex Annual Report PDFs into stru
 
 Annual reports are notoriously difficult to process automatically due to multi-column layouts, nested financial tables, and complex hierarchies. Traditional PDF extractors often produce broken text blobs.
 
-This project leverages the **Google Gemini API** (Gemini 3.1 Flash Lite, 3.8 Flash, and Pro) to deeply understand document semantics. It reconstructs layouts, stitches broken tables across pages, and generates clean, editable Markdown and DOCX files.
+This project leverages the **Google Gemini API** (Gemini 3.1 Flash Lite, 3.8 Flash, 4 Hydrogen, and 4 Argon Pro) to deeply understand document semantics. It reconstructs layouts, stitches broken tables across pages, and generates clean, editable Markdown and DOCX files.
 
-**Privacy First:** Unlike traditional SaaS tools, this app processes everything client-side. Your sensitive financial PDFs are sent directly from your browser to Google's API, with no intermediary backend server storing your data.
+**Privacy First:** Your PDF splitting, Markdown merging, and Word generation run entirely in your browser, while a lightweight Express proxy (`/api/gemini/extract`) forwards each chunk using your in-memory personal Gemini API Key directly to Google's API without storing files or keys on disk.
 
 ---
 
 ## Features
 
-✅ **100% Client-Side Processing:** No backend required. Highly secure and cost-effective.
+✅ **Browser-First Processing:** PDF chunking, review, and `.docx` generation run locally in the browser; no database or file storage on the server.
 
-✅ **Smart Chunking:** Bypasses API context limits by intelligently splitting PDFs and merging results.
+✅ **Smart Chunking & Auto-Splitting:** Bypasses API context and payload limits by splitting PDFs into batches and automatically halving oversized or truncated chunks.
 
-✅ **Rate-Limit Handling:** Built-in queue, auto-retry, and exponential backoff for stable API calls.
+✅ **Rate-Limit Handling:** Built-in sliding-window `GlobalRateLimiter`, 429 error classification (`daily` / `per_minute` / `unclear`), auto-retry, and exponential backoff.
 
-✅ **Advanced Table Reconstruction:** Accurately converts complex PDF tables into Markdown/Word tables.
+✅ **Advanced Table Reconstruction:** Accurately converts complex PDF tables into Markdown/Word tables and stitches tables across page/chunk boundaries.
 
-✅ **Native Word Export:** Generates real `.docx` files (Times New Roman, Justified, 10pt) using `docx.js`.
+✅ **Native Word Export:** Generates real `.docx` files (Times New Roman, Justified, 10pt, A4) using `docx`.
 
-✅ **Interactive Review Workspace:** Compare original PDF pages side-by-side with generated Markdown before exporting.
+✅ **Interactive Review & Validation:** Compare original PDF pages side-by-side with generated Markdown, jump directly to flagged tables, and export `.docx`, `.md`, or JSON validation reports.
 
 ---
 
@@ -70,18 +70,21 @@ This project leverages the **Google Gemini API** (Gemini 3.1 Flash Lite, 3.8 Fla
 
 ## Tech Stack
 
-- **Frontend Framework:** React + TypeScript (Vite)
+- **Frontend Framework:** React 19 + TypeScript + Vite
+- **Local / Proxy Server:** Express + `tsx` (serves Vite middleware in dev and `/api/gemini/extract`)
 - **Styling:** Tailwind CSS + Lucide React (Icons)
-- **AI Integration:** Official `@google/genai` SDK
+- **AI Integration:** Official `@google/genai` SDK (`gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.1-flash-lite`)
 - **PDF Manipulation:** `pdf-lib` (Splitting) & `pdfjs-dist` (Rendering)
 - **Markdown Parsing:** `marked` (AST Lexer)
-- **Word Generation:** `docx` (docx.js) & `file-saver`
+- **Word Generation:** `docx` & `file-saver`
 
 ---
 
 ## Installation & Local Development
 
-Since this is a pure frontend application, setup is incredibly simple.
+### Prerequisites
+- **Node.js** 20+ (tested with Node 24) and **npm** (or **Bun**)
+- A personal **Google AI Studio Gemini API Key**
 
 ### 1. Clone the Repository
 ```bash
@@ -93,14 +96,20 @@ cd annual-report-pdf-to-word
 ```bash
 npm install
 # or
-yarn install
+bun install
 ```
 
 ### 3. Run the Development Server
 ```bash
 npm run dev
 ```
-Open `http://localhost:5173` in your browser.
+Open `http://localhost:3000` in your browser (configured via `PORT` env var, defaults to `3000`).
+
+### 4. Production Build & Start
+```bash
+npm run build
+NODE_ENV=production npm start
+```
 
 ---
 
@@ -108,11 +117,11 @@ Open `http://localhost:5173` in your browser.
 
 You can use the **[Live Web Version](https://annual-report-pdf-word-converter.ai.studio/)** directly without any installation, or run it locally using the steps above.
 
-1. **Enter API Key:** Provide your Google AI Studio API Key in the settings modal (stored only in browser memory).
-2. **Upload PDF:** Drag and drop an Annual Report PDF (supports 100-300+ pages).
-3. **Configure Pipeline:** Adjust concurrency, chunk size, and select your preferred Gemini model (e.g., Flash Lite or Pro).
-4. **Extract:** Watch the real-time progress bar. The system will handle rate limits automatically.
-5. **Review & Edit:** Use the side-by-side editor to fix any Markdown issues.
+1. **Enter API Key:** Click the API Key button in the top bar and paste your Google AI Studio API Key (kept in browser memory only; the server never uses a shared environment key for end users).
+2. **Upload PDF:** Drag and drop an Annual Report PDF (supports 100–300+ pages) or click **Dùng file mẫu** to load a sample report.
+3. **Configure Pipeline:** Adjust API tier/rate limits, page range, chunk size, concurrency, and select your Gemini model (`Gemini 3.8 Flash`, `Gemini 4 Hydrogen`, `Gemini 4 Argon (Pro)`, or `Gemini 3.1 Flash Lite`).
+4. **Extract:** Watch the real-time chunk grid and progress bar. You can pause/resume, preview completed chunks, or download partial `.md`/`.docx` files anytime.
+5. **Review & Edit:** Use the side-by-side PDF & Markdown editor and Validation Report (with one-click page jump for inconsistent tables) before exporting.
 6. **Export:** Download the `.docx`, `.md`, or the JSON Validation Report.
 
 ---

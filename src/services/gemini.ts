@@ -624,7 +624,10 @@ export async function processChunksPool(
             }
           } catch (err: any) {
             if (err.name === 'AbortError') {
-              hasAbort = true;
+              if (!hasAbort) {
+                hasAbort = true;
+                reject(err);
+              }
               return;
             }
 

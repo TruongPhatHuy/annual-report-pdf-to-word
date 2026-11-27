@@ -4,15 +4,11 @@ import {
   ChevronRight,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   Download,
   FileText,
   FileCheck2,
   Save,
   Check,
-  Eye,
-  Edit3,
-  Sparkles,
   Home,
   RefreshCw,
 } from 'lucide-react';
@@ -33,6 +29,7 @@ interface ReviewWorkspaceProps {
   validationReport: ValidationReport | null;
   onReset: () => void;
   isBuildingDocx: boolean;
+  requestedPage?: { page: number; nonce: number } | null;
 }
 
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
@@ -49,11 +46,12 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   validationReport,
   onReset,
   isBuildingDocx,
+  requestedPage,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [zoomScale, setZoomScale] = useState<number>(1.15);
   const [viewMode, setViewMode] = useState<'page' | 'all'>('page');
-  const [previewTab, setPreviewTab] = useState<'edit' | 'preview'>('edit');
+  const [renderRetryKey, setRenderRetryKey] = useState<number>(0);
   const [isRenderingPdf, setIsRenderingPdf] = useState<boolean>(false);
   const [renderError, setRenderError] = useState<string | null>(null);
 
@@ -97,7 +95,15 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     syncedFullRef.current = mergedMarkdown;
   }, [mergedMarkdown]);
 
-  // Render PDF page to canvas when currentPage or zoomScale changes
+  // Jump to page when requested from ValidationModal
+  useEffect(() => {
+    if (!requestedPage || totalPages <= 0) return;
+    const target = Math.max(1, Math.min(totalPages, requestedPage.page));
+    setViewMode('page');
+    setCurrentPage(target);
+  }, [requestedPage, totalPages]);
+
+  // Render PDF page to canvas when currentPage, zoomScale, or renderRetryKey changes
   useEffect(() => {
     let isCancelled = false;
     const canvas = canvasRef.current;
@@ -123,7 +129,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, zoomScale, pdfArrayBuffer, totalPages]);
+  }, [currentPage, zoomScale, pdfArrayBuffer, totalPages, renderRetryKey]);
 
   const handlePrevPage = () => {
     if (currentPage > 1) {
@@ -311,8 +317,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               <div className="text-center text-xs text-rose-400 p-6 max-w-sm">
                 <p>{renderError}</p>
                 <button
-                  onClick={() => setCurrentPage(currentPage)}
-                  className="mt-3 px-3 py-1.5 bg-slate-800 rounded-lg text-slate-200"
+                  onClick={() => setRenderRetryKey((k) => k + 1)}
+                  className="mt-3 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-200 transition-colors"
                 >
                   Thử lại
                 </button>
